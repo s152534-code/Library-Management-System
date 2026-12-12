@@ -1,3 +1,39 @@
+<?php
+require "database.php";
+$errors = array();
+$details = array();
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $username = field($_POST, "demo_username");
+    $password = field($_POST, "demo_password");
+    $role = field($_POST, "role");
+
+    if ($username == "" || strlen($username) > 30 || $password == "" || strlen($password) > 72) {
+        $errors[] = "Enter your username and password.";
+    }
+    if (!in_array($role, array("member", "librarian"))) {
+        $errors[] = "Choose a valid role.";
+    }
+
+    if (count($errors) == 0) {
+        $sql = "SELECT accounts.*, members.name FROM accounts ";
+        $sql .= "JOIN members ON accounts.member_id = members.member_id ";
+        $sql .= "WHERE username = ? AND role = ?";
+        $stmt = mysqli_prepare($conn, $sql);
+        mysqli_stmt_bind_param($stmt, "ss", $username, $role);
+        mysqli_stmt_execute($stmt);
+        $account = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+
+        if ($account && password_verify($password, $account["password_hash"])) {
+            $details = array("Result" => "Account details verified.",
+                "Username" => $account["username"], "Role" => $account["role"],
+                "Member ID" => $account["member_id"], "Name" => $account["name"]);
+        } else {
+            $errors[] = "The username, password or role is incorrect.";
+        }
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -61,27 +97,27 @@
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="catalog.html">
+                            <a class="nav-link" href="catalog.php">
                                 Book Catalog
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="members.html">
+                            <a class="nav-link" href="members.php">
                                 Members
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="questionnaire.html">
+                            <a class="nav-link" href="questionnaire.php">
                                 Questionnaire
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="calculate.html">
+                            <a class="nav-link" href="calculate.php">
                                 Calculator
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="funpage.html">
+                            <a class="nav-link" href="funpage.php">
                                 Book Game
                             </a>
                         </li>
@@ -101,12 +137,12 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="manage-books.html">
+                                    <a class="dropdown-item" href="manage-books.php">
                                         Manage Books
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="borrow-return.html">
+                                    <a class="dropdown-item" href="borrow-return.php">
                                         Borrow and Return
                                     </a>
                                 </li>
@@ -116,7 +152,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a aria-current="page" class="dropdown-item active" href="login.html">
+                                    <a aria-current="page" class="dropdown-item active" href="login.php">
                                         Login
                                     </a>
                                 </li>
@@ -126,7 +162,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="contact.html">
+                                    <a class="dropdown-item" href="contact.php">
                                         Contact Us
                                     </a>
                                 </li>
@@ -143,13 +179,13 @@
                         Login
                     </h1>
                     <p>
-                        This page shows the design of a login form. Real login and access control will be
-                        added in a later phase.
+                        Enter a practice account to check its details against the database.
                     </p>
+                    <?php showErrors($errors); ?>
                     <form
                         class="was-validated border rounded bg-white p-3 mb-3"
-                        onreset='document.getElementById("login-message").innerText = ""'
-                        onsubmit="return checkLogin()"
+                        action="login.php"
+                        method="post"
                     >
                         <fieldset class="row g-3 mb-3">
                             <legend class="h5">
@@ -167,20 +203,22 @@
                                     pattern=".*\S.*"
                                     required="required"
                                     type="text"
-                                    value="demo-user"
+                                    maxlength="30"
+                                    value="<?php
+                                        echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                            ? field($_POST, 'demo_username') : 'demo-user');
+                                    ?>"
                                 />
                                 <div class="invalid-feedback" id="demo_username-error">
                                     Please check this field.
                                 </div>
                             </div>
                             <p class="col-12">
-                                Do not use a real account or password. 
-                        The password below is fixed demonstration text. 
-                        The form does not log you in, at least for now.
+                                Practice account: demo-user. Password: demo-only. Select Member.
                             </p>
                             <div class="col-md-6">
                                 <label class="form-label" for="demo_password">
-                                    Fixed demonstration password
+                                    Password
                                 </label>
                                 <input
                                     aria-describedby="demo_password-error"
@@ -188,9 +226,9 @@
                                     class="form-control"
                                     id="demo_password"
                                     name="demo_password"
-                                    readonly="readonly"
                                     type="password"
                                     value="demo-only"
+                                    maxlength="72"
                                 />
                                 <div class="invalid-feedback" id="demo_password-error">
                                     Please check this field.
@@ -206,10 +244,14 @@
                                     id="role"
                                     name="role"
                                 >
-                                    <option value="member">
+                                    <option value="member"
+                                            <?php if (field($_POST, "role") == "member")
+                                                echo 'selected="selected"'; ?>>
                                         Member
                                     </option>
-                                    <option value="librarian">
+                                    <option value="librarian"
+                                            <?php if (field($_POST, "role") == "librarian")
+                                                echo 'selected="selected"'; ?>>
                                         Librarian
                                     </option>
                                 </select>
@@ -223,26 +265,14 @@
                             <input class="btn btn-outline-secondary" type="reset" value="Reset"/>
                         </p>
                         <p class="small text-secondary">
-                            This is a sample form. It checks your entries on this page and does not save or
-                            send them.
-                        </p>
-                        <p>
-                            <input
-                                class="btn btn-outline-secondary"
-                                disabled="disabled"
-                                type="button"
-                                value="Password recovery unavailable"
-                            />
+                            Submit the form to process these details with PHP.
                         </p>
                         <p class="form-status mb-0" id="login-message" role="status">
                         </p>
                     </form>
+                    <?php showDetails($details); ?>
                     <p>
-                        The password recovery button is a control example for a future phase. It does not
-                        perform an action.
-                    </p>
-                    <p>
-                        <a href="members.html">
+                        <a href="members.php">
                             Open the member registration form
                         </a>
                     </p>
@@ -260,8 +290,6 @@
             </div>
         </footer>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js">
-        </script>
-        <script src="js/forms.js">
         </script>
     </body>
 </html>
