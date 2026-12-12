@@ -1,19 +1,4 @@
-// These are the six books used in the game.
-var gameBooks = [
-    {title: "Foundations of Web Design", category: "Computing", cover: "web.svg",
-        clue: "Learn how to build and arrange web pages."},
-    {title: "Java Programming Essentials", category: "Computing", cover: "java.svg",
-        clue: "Practice writing programs with objects and arrays."},
-    {title: "A Practical Guide to Databases", category: "Computing", cover: "databases.svg",
-        clue: "Learn how tables, keys and stored records work."},
-    {title: "Calculus for Everyday Problems", category: "Mathematics", cover: "calculus.svg",
-        clue: "Explore limits, derivatives and integrals."},
-    {title: "Understanding Computer Systems", category: "Computing", cover: "systems.svg",
-        clue: "Find out how memory and machine instructions work."},
-    {title: "Research and Academic Writing", category: "Study skills", cover: "research.svg",
-        clue: "Learn how to find sources and write a clear report."}
-];
-
+// The gameBooks array is loaded from the database by funpage.php.
 var currentBook = 0;
 var score = 0;
 var answered = false;
