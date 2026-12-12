@@ -8,10 +8,6 @@ COMP3700, Fall 2026 — Red Team
 
 ## Run the website
 
-Extract the folder and open `index.html` in a browser. Keep an internet connection so the two Bootstrap CDN links can load. No installation is needed.
-
-## Features
-
 1. Start Apache and MySQL in XAMPP.
  
 2. Copy the Website folder into XAMPP's htdocs folder. Rename it library.
