@@ -1,3 +1,75 @@
+<?php
+require "database.php";
+$errors = array();
+$details = array();
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $name = field($_POST, "reader-name");
+    $id = field($_POST, "reader-id");
+    $phone = field($_POST, "reader-phone");
+    $email = field($_POST, "reader-email");
+    $frequency = field($_POST, "visit-frequency");
+    $rating = field($_POST, "rating");
+    $comments = field($_POST, "reader-comments");
+    $consent = field($_POST, "reader-consent") == "1" ? 1 : 0;
+
+    // Repeat the checks on the server because JavaScript can be turned off.
+    $namePattern = "/^[A-Za-z]+(['-][A-Za-z]+)*( +[A-Za-z]+(['-][A-Za-z]+)*)+$/";
+    if (!preg_match($namePattern, $name) || strlen($name) > 80) {
+        $errors["reader-name"] = "Enter at least two names in English, up to 80 characters.";
+    }
+    if (!preg_match('/^MB[0-9]{3}$/', $id)) {
+        $errors["reader-id"] = "Enter MB followed by three digits, such as MB001.";
+    }
+    if (!preg_match('/^(\+968[ -]?)?[279][0-9]{7}$/', $phone)) {
+        $errors["reader-phone"] = "Enter eight digits starting with 2, 7 or 9, optionally after +968.";
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
+        $errors["reader-email"] = "Enter a valid email address of no more than 100 characters.";
+    }
+    if (!in_array($frequency, array("Every week", "Every month", "Occasionally"))) {
+        $errors["visit-frequency"] = "Choose how often you visit.";
+    }
+    if (!in_array($rating, array("Good", "Average", "Poor"))) {
+        $errors["rating"] = "Choose a rating.";
+    }
+    if (strlen($comments) < 20 || strlen($comments) > 500) {
+        $errors["reader-comments"] = "Write a comment of 20 to 500 characters.";
+    }
+    if (!$consent) {
+        $errors["reader-consent"] = "Please tick the confirmation checkbox.";
+    }
+
+    if (count($errors) == 0) {
+        $stmt = mysqli_prepare($conn, "SELECT member_id FROM members WHERE member_id = ?");
+        mysqli_stmt_bind_param($stmt, "s", $id);
+        mysqli_stmt_execute($stmt);
+        if (mysqli_num_rows(mysqli_stmt_get_result($stmt)) == 0) {
+            $errors["reader-id"] = "This member ID is not registered.";
+        } else {
+            $sql = "INSERT INTO feedback (member_id, name, phone, email, frequency, rating, comments, consent) ";
+            $sql .= "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+            $stmt = mysqli_prepare($conn, $sql);
+            mysqli_stmt_bind_param($stmt, "sssssssi", $id, $name, $phone, $email,
+                $frequency, $rating, $comments, $consent);
+            if (mysqli_stmt_execute($stmt)) {
+                $feedbackId = mysqli_insert_id($conn);
+                $stmt = mysqli_prepare($conn, "SELECT * FROM feedback WHERE feedback_id = ?");
+                mysqli_stmt_bind_param($stmt, "i", $feedbackId);
+                mysqli_stmt_execute($stmt);
+                $saved = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+                $details = array("Result" => "Thank you. Your feedback has been saved.",
+                    "Feedback ID" => $saved["feedback_id"], "Member ID" => $saved["member_id"],
+                    "Name" => $saved["name"], "Phone" => $saved["phone"], "Email" => $saved["email"],
+                    "Visit frequency" => $saved["frequency"], "Rating" => $saved["rating"],
+                    "Comments" => $saved["comments"], "Confirmation" => "Yes");
+            } else {
+                $errors["save"] = "Your feedback could not be saved. Please try again.";
+            }
+        }
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -61,27 +133,27 @@
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="catalog.html">
+                            <a class="nav-link" href="catalog.php">
                                 Book Catalog
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="members.html">
+                            <a class="nav-link" href="members.php">
                                 Members
                             </a>
                         </li>
                         <li>
-                            <a aria-current="page" class="nav-link active" href="questionnaire.html">
+                            <a aria-current="page" class="nav-link active" href="questionnaire.php">
                                 Questionnaire
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="calculate.html">
+                            <a class="nav-link" href="calculate.php">
                                 Calculator
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="funpage.html">
+                            <a class="nav-link" href="funpage.php">
                                 Book Game
                             </a>
                         </li>
@@ -101,12 +173,12 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="manage-books.html">
+                                    <a class="dropdown-item" href="manage-books.php">
                                         Manage Books
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="borrow-return.html">
+                                    <a class="dropdown-item" href="borrow-return.php">
                                         Borrow and Return
                                     </a>
                                 </li>
@@ -116,7 +188,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="login.html">
+                                    <a class="dropdown-item" href="login.php">
                                         Login
                                     </a>
                                 </li>
@@ -126,7 +198,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="contact.html">
+                                    <a class="dropdown-item" href="contact.php">
                                         Contact Us
                                     </a>
                                 </li>
@@ -148,12 +220,15 @@
                     </p>
                     <div class="card">
                         <div class="card-body">
+                            <?php showErrors($errors); ?>
                             <form
                                 class="row g-3"
                                 id="questionnaire-form"
-                                novalidate=""
                                 onreset="resetQuestionnaire()"
                                 onsubmit="return checkQuestionnaire()"
+                                action="questionnaire.php"
+                                method="post"
+                                novalidate="novalidate"
                             >
                                 <div class="col-md-6">
                                     <label class="form-label" for="reader-name">
@@ -168,12 +243,15 @@
                                         pattern="[A-Za-z]+(['\-][A-Za-z]+)*( +[A-Za-z]+(['\-][A-Za-z]+)*)+"
                                         required=""
                                         type="text"
+                                        value="<?php
+                                            echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                ? field($_POST, 'reader-name') : '');
+                                        ?>"
                                     />
-                                    <div class="form-text" id="reader-name-help">
-                                        Use at least two names in English. Hyphens and apostrophes are
-                                        allowed.
+                                    <div class="text-danger small" id="reader-name-error">
+                                        <?php echo text($errors["reader-name"] ?? ""); ?>
                                     </div>
-                                    <div class="invalid-feedback" id="reader-name-error">
+                                    <div class="form-text" id="reader-name-help">
                                         Use at least two names in English. Hyphens and apostrophes are
                                         allowed.
                                     </div>
@@ -192,11 +270,15 @@
                                         placeholder="MB001"
                                         required=""
                                         type="text"
+                                        value="<?php
+                                            echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                ? field($_POST, 'reader-id') : '');
+                                        ?>"
                                     />
-                                    <div class="form-text" id="reader-id-help">
-                                        Use MB followed by three digits, for example MB001.
+                                    <div class="text-danger small" id="reader-id-error">
+                                        <?php echo text($errors["reader-id"] ?? ""); ?>
                                     </div>
-                                    <div class="invalid-feedback" id="reader-id-error">
+                                    <div class="form-text" id="reader-id-help">
                                         Use MB followed by three digits, for example MB001.
                                     </div>
                                 </div>
@@ -214,11 +296,15 @@
                                         placeholder="+968 91234567"
                                         required=""
                                         type="tel"
+                                        value="<?php
+                                            echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                ? field($_POST, 'reader-phone') : '');
+                                        ?>"
                                     />
-                                    <div class="form-text" id="reader-phone-help">
-                                        Enter eight digits starting with 2 or 7 or 9. You may add +968.
+                                    <div class="text-danger small" id="reader-phone-error">
+                                        <?php echo text($errors["reader-phone"] ?? ""); ?>
                                     </div>
-                                    <div class="invalid-feedback" id="reader-phone-error">
+                                    <div class="form-text" id="reader-phone-help">
                                         Enter eight digits starting with 2 or 7 or 9. You may add +968.
                                     </div>
                                 </div>
@@ -235,9 +321,13 @@
                                         pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
                                         required=""
                                         type="email"
+                                        value="<?php
+                                            echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                ? field($_POST, 'reader-email') : '');
+                                        ?>"
                                     />
-                                    <div class="invalid-feedback" id="reader-email-error">
-                                        Please enter email.
+                                    <div class="text-danger small" id="reader-email-error">
+                                        <?php echo text($errors["reader-email"] ?? ""); ?>
                                     </div>
                                 </div>
                                 <div class="col-md-6">
@@ -245,18 +335,24 @@
                                         How often do you visit?
                                     </label>
                                     <select class="form-select" id="visit-frequency" name="visit-frequency">
-                                        <option value="Every week">
+                                        <option value="Every week"
+                                            <?php if (field($_POST, "visit-frequency") == "Every week")
+                                                echo 'selected="selected"'; ?>>
                                             Every week
                                         </option>
-                                        <option value="Every month">
+                                        <option value="Every month"
+                                            <?php if (field($_POST, "visit-frequency") == "Every month")
+                                                echo 'selected="selected"'; ?>>
                                             Every month
                                         </option>
-                                        <option value="Occasionally">
+                                        <option value="Occasionally"
+                                            <?php if (field($_POST, "visit-frequency") == "Occasionally")
+                                                echo 'selected="selected"'; ?>>
                                             Occasionally
                                         </option>
                                     </select>
-                                    <div class="invalid-feedback">
-                                        Please select an option.
+                                    <div class="text-danger small" id="visit-frequency-error">
+                                        <?php echo text($errors["visit-frequency"] ?? ""); ?>
                                     </div>
                                 </div>
                                 <fieldset class="col-md-6">
@@ -271,6 +367,9 @@
                                             required=""
                                             type="radio"
                                             value="Good"
+                                            <?php if ($_SERVER["REQUEST_METHOD"] == "POST"
+                                                ? field($_POST, "rating") == "Good" : false)
+                                                echo 'checked="checked"'; ?>
                                         />
                                         <label class="form-check-label" for="rating-good">
                                             Good
@@ -284,6 +383,9 @@
                                             required=""
                                             type="radio"
                                             value="Average"
+                                            <?php if ($_SERVER["REQUEST_METHOD"] == "POST"
+                                                ? field($_POST, "rating") == "Average" : false)
+                                                echo 'checked="checked"'; ?>
                                         />
                                         <label class="form-check-label" for="rating-average">
                                             Average
@@ -297,13 +399,16 @@
                                             required=""
                                             type="radio"
                                             value="Poor"
+                                            <?php if ($_SERVER["REQUEST_METHOD"] == "POST"
+                                                ? field($_POST, "rating") == "Poor" : false)
+                                                echo 'checked="checked"'; ?>
                                         />
                                         <label class="form-check-label" for="rating-poor">
                                             Poor
                                         </label>
-                                        <div class="invalid-feedback">
-                                            Choose a rating.
-                                        </div>
+                                    </div>
+                                    <div class="text-danger small" id="rating-error">
+                                        <?php echo text($errors["rating"] ?? ""); ?>
                                     </div>
                                 </fieldset>
                                 <div class="col-12">
@@ -318,12 +423,13 @@
                                         minlength="20"
                                         required=""
                                         rows="3"
-                                    ></textarea>
+                                        name="reader-comments"
+                                    ><?php echo text(field($_POST, "reader-comments")); ?></textarea>
+                                    <div class="text-danger small" id="reader-comments-error">
+                                        <?php echo text($errors["reader-comments"] ?? ""); ?>
+                                    </div>
                                     <div class="form-text" id="comments-help">
                                         Write 20 to 500 characters.
-                                    </div>
-                                    <div class="invalid-feedback">
-                                        Write at least 20 characters.
                                     </div>
                                 </div>
                                 <div class="col-12">
@@ -333,12 +439,17 @@
                                             id="reader-consent"
                                             required=""
                                             type="checkbox"
+                                            name="reader-consent"
+                                            value="1"
+                                            <?php if ($_SERVER["REQUEST_METHOD"] == "POST"
+                                                ? field($_POST, "reader-consent") == "1" : false)
+                                                echo 'checked="checked"'; ?>
                                         />
                                         <label class="form-check-label" for="reader-consent">
                                             I am using sample details for this course project. *
                                         </label>
-                                        <div class="invalid-feedback">
-                                            Please confirm before submitting.
+                                        <div class="text-danger small" id="reader-consent-error">
+                                            <?php echo text($errors["reader-consent"] ?? ""); ?>
                                         </div>
                                     </div>
                                 </div>
@@ -353,11 +464,11 @@
                                 <p class="form-status col-12 mb-0" id="questionnaire-message" role="status">
                                 </p>
                             </form>
+                            <?php showDetails($details); ?>
                         </div>
                     </div>
                     <p class="small text-secondary mt-3">
-                        This demonstration validates your feedback locally. It does not send or store a
-                        response.
+                        Your feedback is saved after the form details have been checked.
                     </p>
                 </div>
             </div>
@@ -378,4 +489,3 @@
         </script>
     </body>
 </html>
-
