@@ -1,3 +1,56 @@
+<?php
+require "database.php";
+$errors = array();
+$details = array();
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $books = field($_POST, "late-books");
+    $days = field($_POST, "late-days");
+    $pages = field($_POST, "print-pages");
+    $type = field($_POST, "fee-member");
+    $active = field($_POST, "active-member") == "1" ? 1 : 0;
+
+    if (!preg_match('/^[0-9]+$/', $books) || $books > 50) {
+        $errors[] = "The number of books must be a whole number from 0 to 50.";
+    }
+    if (!preg_match('/^[0-9]+$/', $days) || $days > 365) {
+        $errors[] = "Days overdue must be a whole number from 0 to 365.";
+    }
+    if (!preg_match('/^[0-9]+$/', $pages) || $pages > 1000) {
+        $errors[] = "Printed pages must be a whole number from 0 to 1000.";
+    }
+    if (!in_array($type, array("Student", "Teacher", "Community"))) {
+        $errors[] = "Choose a valid member type.";
+    }
+
+    if (count($errors) == 0) {
+        $stmt = mysqli_prepare($conn, "SELECT * FROM fee_rates WHERE member_type = ? AND active_member = ?");
+        mysqli_stmt_bind_param($stmt, "si", $type, $active);
+        mysqli_stmt_execute($stmt);
+        $rate = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        if (!$rate) {
+            $errors[] = "No fee rate was found for this membership.";
+        } else {
+            // Use the same formula as Part 3, with rates read from MySQL.
+            $fine = $books * $days * $rate["daily_fine"];
+            $maximum = $books * $rate["maximum_fine"];
+            if ($fine > $maximum) {
+                $fine = $maximum;
+            }
+            $discount = $fine * $rate["discount_percent"] / 100;
+            $printing = $pages * $rate["printing_rate"];
+            $total = $fine - $discount + $printing;
+            $details = array("Overdue books" => $books, "Days overdue" => $days,
+                "Pages to print" => $pages, "Member type" => $type,
+                "Active membership" => $active ? "Yes" : "No",
+                "Overdue fine (OMR)" => number_format($fine, 3),
+                "Discount (OMR)" => number_format($discount, 3),
+                "Printing (OMR)" => number_format($printing, 3),
+                "Total (OMR)" => number_format($total, 3));
+        }
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -61,27 +114,27 @@
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="catalog.html">
+                            <a class="nav-link" href="catalog.php">
                                 Book Catalog
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="members.html">
+                            <a class="nav-link" href="members.php">
                                 Members
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="questionnaire.html">
+                            <a class="nav-link" href="questionnaire.php">
                                 Questionnaire
                             </a>
                         </li>
                         <li>
-                            <a aria-current="page" class="nav-link active" href="calculate.html">
+                            <a aria-current="page" class="nav-link active" href="calculate.php">
                                 Calculator
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="funpage.html">
+                            <a class="nav-link" href="funpage.php">
                                 Book Game
                             </a>
                         </li>
@@ -101,12 +154,12 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="manage-books.html">
+                                    <a class="dropdown-item" href="manage-books.php">
                                         Manage Books
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="borrow-return.html">
+                                    <a class="dropdown-item" href="borrow-return.php">
                                         Borrow and Return
                                     </a>
                                 </li>
@@ -116,7 +169,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="login.html">
+                                    <a class="dropdown-item" href="login.php">
                                         Login
                                     </a>
                                 </li>
@@ -126,7 +179,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="contact.html">
+                                    <a class="dropdown-item" href="contact.php">
                                         Contact Us
                                     </a>
                                 </li>
@@ -149,12 +202,12 @@
                         <div class="col-lg-7">
                             <div class="card">
                                 <div class="card-body">
+                                    <?php showErrors($errors); ?>
                                     <form
                                         class="row g-3 was-validated"
                                         id="calculator-form"
-                                        onchange="clearResult()"
-                                        onreset="clearResult()"
-                                        onsubmit="return calculateFees()"
+                                        action="calculate.php"
+                                        method="post"
                                     >
                                         <div class="col-md-6">
                                             <label class="form-label" for="late-books">
@@ -170,7 +223,10 @@
                                                 required=""
                                                 step="1"
                                                 type="number"
-                                                value="2"
+                                                value="<?php
+                                                    echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                        ? field($_POST, 'late-books') : '2');
+                                                ?>"
                                             />
                                             <div class="invalid-feedback" id="late-books-error">
                                                 Please enter number of overdue books.
@@ -190,7 +246,10 @@
                                                 required=""
                                                 step="1"
                                                 type="number"
-                                                value="5"
+                                                value="<?php
+                                                    echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                        ? field($_POST, 'late-days') : '5');
+                                                ?>"
                                             />
                                             <div class="invalid-feedback" id="late-days-error">
                                                 Please enter days overdue.
@@ -210,7 +269,10 @@
                                                 required=""
                                                 step="1"
                                                 type="number"
-                                                value="10"
+                                                value="<?php
+                                                    echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                        ? field($_POST, 'print-pages') : '10');
+                                                ?>"
                                             />
                                             <div class="invalid-feedback" id="print-pages-error">
                                                 Please enter pages to print.
@@ -221,13 +283,19 @@
                                                 Member type
                                             </label>
                                             <select class="form-select" id="fee-member" name="fee-member">
-                                                <option value="Student">
+                                                <option value="Student"
+                                            <?php if (field($_POST, "fee-member") == "Student")
+                                                echo 'selected="selected"'; ?>>
                                                     Student
                                                 </option>
-                                                <option value="Teacher">
+                                                <option value="Teacher"
+                                            <?php if (field($_POST, "fee-member") == "Teacher")
+                                                echo 'selected="selected"'; ?>>
                                                     Teacher
                                                 </option>
-                                                <option value="Community">
+                                                <option value="Community"
+                                            <?php if (field($_POST, "fee-member") == "Community")
+                                                echo 'selected="selected"'; ?>>
                                                     Community
                                                 </option>
                                             </select>
@@ -238,10 +306,14 @@
                                         <div class="col-12">
                                             <div class="form-check">
                                                 <input
-                                                    checked=""
                                                     class="form-check-input"
                                                     id="active-member"
                                                     type="checkbox"
+                                                    name="active-member"
+                                                    value="1"
+                                                    <?php if ($_SERVER["REQUEST_METHOD"] == "POST"
+                                                        ? field($_POST, "active-member") == "1" : true)
+                                                        echo 'checked="checked"'; ?>
                                                 />
                                                 <label class="form-check-label" for="active-member">
                                                     Active membership
@@ -257,14 +329,10 @@
                                             </button>
                                         </div>
                                     </form>
+                                    <?php showDetails($details); ?>
                                 </div>
                             </div>
-                            <div
-                                class="border rounded bg-white p-3 mt-3 d-none"
-                                id="fee-result"
-                                role="status"
-                            >
-                            </div>
+                            
                         </div>
                         <div class="col-lg-5">
                             <div class="card">
@@ -305,8 +373,6 @@
             </div>
         </footer>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js">
-        </script>
-        <script src="js/calculate.js">
         </script>
     </body>
 </html>
