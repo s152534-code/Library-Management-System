@@ -1,3 +1,28 @@
+<?php
+require "database.php";
+require "Book.php";
+require "save-book.php";
+
+$query = field($_GET, "book-query");
+$category = field($_GET, "filter-category");
+if ($category == "") {
+    $category = "All categories";
+}
+
+// Search in MySQL. Keep all records in the Book object array below.
+$sql = "SELECT book_id FROM books WHERE (book_id LIKE ? OR title LIKE ? OR author LIKE ?) ";
+$sql .= "AND (? = 'All categories' OR category = ?) ORDER BY book_id";
+$stmt = mysqli_prepare($conn, $sql);
+$search = "%" . $query . "%";
+mysqli_stmt_bind_param($stmt, "sssss", $search, $search, $search, $category, $category);
+mysqli_stmt_execute($stmt);
+$result = mysqli_stmt_get_result($stmt);
+$matchingIds = array();
+while ($row = mysqli_fetch_assoc($result)) {
+    $matchingIds[] = $row["book_id"];
+}
+$books = readBooks($conn);
+?>
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -61,27 +86,27 @@
                             </a>
                         </li>
                         <li>
-                            <a aria-current="page" class="nav-link active" href="catalog.html">
+                            <a aria-current="page" class="nav-link active" href="catalog.php">
                                 Book Catalog
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="members.html">
+                            <a class="nav-link" href="members.php">
                                 Members
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="questionnaire.html">
+                            <a class="nav-link" href="questionnaire.php">
                                 Questionnaire
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="calculate.html">
+                            <a class="nav-link" href="calculate.php">
                                 Calculator
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="funpage.html">
+                            <a class="nav-link" href="funpage.php">
                                 Book Game
                             </a>
                         </li>
@@ -101,12 +126,12 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="manage-books.html">
+                                    <a class="dropdown-item" href="manage-books.php">
                                         Manage Books
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="borrow-return.html">
+                                    <a class="dropdown-item" href="borrow-return.php">
                                         Borrow and Return
                                     </a>
                                 </li>
@@ -116,7 +141,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="login.html">
+                                    <a class="dropdown-item" href="login.php">
                                         Login
                                     </a>
                                 </li>
@@ -126,7 +151,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="contact.html">
+                                    <a class="dropdown-item" href="contact.php">
                                         Contact Us
                                     </a>
                                 </li>
@@ -151,10 +176,12 @@
                             <h2 class="h5">
                                 Find a book
                             </h2>
+                            <?php showErrors($errors); ?>
                             <form
                                 class="row g-3 was-validated"
                                 id="book-search"
-                                onsubmit="displayBooks(); return false"
+                                action="catalog.php"
+                                method="get"
                             >
                                 <div class="col-md-6">
                                     <label class="form-label" for="book-query">
@@ -167,6 +194,7 @@
                                         maxlength="120"
                                         name="book-query"
                                         type="text"
+                                        value="<?php echo text(field($_GET, 'book-query')); ?>"
                                     />
                                     <div class="invalid-feedback" id="book-query-error">
                                         Please enter id, title or author.
@@ -177,16 +205,24 @@
                                         Category
                                     </label>
                                     <select class="form-select" id="filter-category" name="filter-category">
-                                        <option value="All categories">
+                                        <option value="All categories"
+                                            <?php if (field($_GET, "filter-category") == "All categories")
+                                                echo 'selected="selected"'; ?>>
                                             All categories
                                         </option>
-                                        <option value="Computing">
+                                        <option value="Computing"
+                                            <?php if (field($_GET, "filter-category") == "Computing")
+                                                echo 'selected="selected"'; ?>>
                                             Computing
                                         </option>
-                                        <option value="Mathematics">
+                                        <option value="Mathematics"
+                                            <?php if (field($_GET, "filter-category") == "Mathematics")
+                                                echo 'selected="selected"'; ?>>
                                             Mathematics
                                         </option>
-                                        <option value="Study skills">
+                                        <option value="Study skills"
+                                            <?php if (field($_GET, "filter-category") == "Study skills")
+                                                echo 'selected="selected"'; ?>>
                                             Study skills
                                         </option>
                                     </select>
@@ -198,18 +234,13 @@
                                     <button class="btn btn-danger" type="submit">
                                         Search
                                     </button>
-                                    <button
-                                        class="btn btn-outline-secondary"
-                                        onclick="resetBookSearch()"
-                                        type="button"
-                                    >
-                                        Reset
-                                    </button>
+                                    <a class="btn btn-outline-secondary" href="catalog.php">Reset</a>
                                 </div>
                             </form>
                         </div>
                     </section>
                     <p id="book-count" role="status">
+                        Showing <?php echo count($matchingIds); ?> books.
                     </p>
                     <div aria-label="Book catalog" class="table-responsive" role="region" tabindex="0">
                         <table
@@ -217,6 +248,7 @@
                             class="table table-bordered align-middle mb-0"
                             id="book-table"
                         >
+                            <?php displayBooks($books, $matchingIds); ?>
                         </table>
                     </div>
                     <section class="card mt-4" id="add-book">
@@ -227,8 +259,8 @@
                             <form
                                 class="row g-3 was-validated"
                                 id="book-add"
-                                onreset='document.getElementById("book-message").innerText = ""'
-                                onsubmit="return saveBook()"
+                                action="catalog.php"
+                                method="post"
                             >
                                 <div class="col-md-6">
                                     <label class="form-label" for="book-id">
@@ -243,6 +275,10 @@
                                         placeholder="BK007"
                                         required=""
                                         type="text"
+                                        value="<?php
+                                            echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                ? field($_POST, 'book-id') : '');
+                                        ?>"
                                     />
                                     <div class="form-text" id="book-id-help">
                                         Use BK followed by three digits, for example BK007.
@@ -264,6 +300,10 @@
                                         pattern=".*\S.*"
                                         required=""
                                         type="text"
+                                        value="<?php
+                                            echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                ? field($_POST, 'book-title') : '');
+                                        ?>"
                                     />
                                     <div class="invalid-feedback" id="book-title-error">
                                         Please enter book title.
@@ -282,6 +322,10 @@
                                         pattern=".*\S.*"
                                         required=""
                                         type="text"
+                                        value="<?php
+                                            echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                                ? field($_POST, 'book-author') : '');
+                                        ?>"
                                     />
                                     <div class="invalid-feedback" id="book-author-error">
                                         Please enter author.
@@ -292,13 +336,19 @@
                                         Category
                                     </label>
                                     <select class="form-select" id="book-category" name="book-category">
-                                        <option value="Computing">
+                                        <option value="Computing"
+                                            <?php if (field($_POST, "book-category") == "Computing")
+                                                echo 'selected="selected"'; ?>>
                                             Computing
                                         </option>
-                                        <option value="Mathematics">
+                                        <option value="Mathematics"
+                                            <?php if (field($_POST, "book-category") == "Mathematics")
+                                                echo 'selected="selected"'; ?>>
                                             Mathematics
                                         </option>
-                                        <option value="Study skills">
+                                        <option value="Study skills"
+                                            <?php if (field($_POST, "book-category") == "Study skills")
+                                                echo 'selected="selected"'; ?>>
                                             Study skills
                                         </option>
                                     </select>
@@ -311,13 +361,19 @@
                                         Status
                                     </label>
                                     <select class="form-select" id="book-status" name="book-status">
-                                        <option value="Available">
+                                        <option value="Available"
+                                            <?php if (field($_POST, "book-status") == "Available")
+                                                echo 'selected="selected"'; ?>>
                                             Available
                                         </option>
-                                        <option value="Borrowed">
+                                        <option value="Borrowed"
+                                            <?php if (field($_POST, "book-status") == "Borrowed")
+                                                echo 'selected="selected"'; ?>>
                                             Borrowed
                                         </option>
-                                        <option value="Overdue">
+                                        <option value="Overdue"
+                                            <?php if (field($_POST, "book-status") == "Overdue")
+                                                echo 'selected="selected"'; ?>>
                                             Overdue
                                         </option>
                                     </select>
@@ -336,9 +392,9 @@
                                 <p class="form-status col-12 mb-0" id="book-message" role="status">
                                 </p>
                             </form>
+                            <?php showDetails($details); ?>
                             <p class="small text-secondary mt-3">
-                                Records are kept in this page while it is open. Refreshing or leaving the page
-                                restores the original sample records.
+                                Records are saved in the database and remain after refreshing the page.
                             </p>
                         </div>
                     </section>
@@ -356,10 +412,6 @@
             </div>
         </footer>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js">
-        </script>
-        <script src="js/data.js">
-        </script>
-        <script src="js/catalog.js">
         </script>
     </body>
 </html>
