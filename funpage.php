@@ -1,3 +1,13 @@
+<?php
+require "database.php";
+$sql = "SELECT books.title, books.category, game_books.cover, game_books.clue FROM game_books ";
+$sql .= "JOIN books ON game_books.book_id = books.book_id ORDER BY game_books.book_id";
+$result = mysqli_query($conn, $sql);
+$gameBooks = array();
+while ($row = mysqli_fetch_assoc($result)) {
+    $gameBooks[] = $row;
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -61,27 +71,27 @@
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="catalog.html">
+                            <a class="nav-link" href="catalog.php">
                                 Book Catalog
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="members.html">
+                            <a class="nav-link" href="members.php">
                                 Members
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="questionnaire.html">
+                            <a class="nav-link" href="questionnaire.php">
                                 Questionnaire
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="calculate.html">
+                            <a class="nav-link" href="calculate.php">
                                 Calculator
                             </a>
                         </li>
                         <li>
-                            <a aria-current="page" class="nav-link active" href="funpage.html">
+                            <a aria-current="page" class="nav-link active" href="funpage.php">
                                 Book Game
                             </a>
                         </li>
@@ -101,12 +111,12 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="manage-books.html">
+                                    <a class="dropdown-item" href="manage-books.php">
                                         Manage Books
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="borrow-return.html">
+                                    <a class="dropdown-item" href="borrow-return.php">
                                         Borrow and Return
                                     </a>
                                 </li>
@@ -116,7 +126,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="login.html">
+                                    <a class="dropdown-item" href="login.php">
                                         Login
                                     </a>
                                 </li>
@@ -126,7 +136,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="contact.html">
+                                    <a class="dropdown-item" href="contact.php">
                                         Contact Us
                                     </a>
                                 </li>
@@ -295,8 +305,11 @@
         </footer>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js">
         </script>
+        <script>
+            var gameBooks = <?php echo json_encode($gameBooks,
+                JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        </script>
         <script src="js/funpage.js">
         </script>
     </body>
 </html>
-
