@@ -1,3 +1,46 @@
+<?php
+require "database.php";
+$errors = array();
+$details = array();
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $name = field($_POST, "sender_name");
+    $email = field($_POST, "sender_email");
+    $topic = field($_POST, "topic");
+    $message = field($_POST, "message");
+
+    if ($name == "" || strlen($name) > 75) {
+        $errors[] = "Enter a name of 1 to 75 characters.";
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
+        $errors[] = "Enter a valid email address of no more than 100 characters.";
+    }
+    if (!in_array($topic, array("books", "membership", "feedback"))) {
+        $errors[] = "Choose Books, Membership or Feedback.";
+    }
+    if ($message == "" || strlen($message) > 2000) {
+        $errors[] = "Write a message of 1 to 2000 characters.";
+    }
+
+    if (count($errors) == 0) {
+        $stmt = mysqli_prepare($conn, "INSERT INTO messages (name, email, topic, message) VALUES (?, ?, ?, ?)");
+        mysqli_stmt_bind_param($stmt, "ssss", $name, $email, $topic, $message);
+        if (mysqli_stmt_execute($stmt)) {
+            // Read back the saved record for the confirmation table.
+            $id = mysqli_insert_id($conn);
+            $stmt = mysqli_prepare($conn, "SELECT * FROM messages WHERE message_id = ?");
+            mysqli_stmt_bind_param($stmt, "i", $id);
+            mysqli_stmt_execute($stmt);
+            $saved = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+            $details = array("Result" => "Message saved.", "Message ID" => $saved["message_id"],
+                "Name" => $saved["name"], "Email" => $saved["email"],
+                "Topic" => $saved["topic"], "Message" => $saved["message"]);
+        } else {
+            $errors[] = "Your message could not be saved. Please try again.";
+        }
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -61,27 +104,27 @@
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="catalog.html">
+                            <a class="nav-link" href="catalog.php">
                                 Book Catalog
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="members.html">
+                            <a class="nav-link" href="members.php">
                                 Members
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="questionnaire.html">
+                            <a class="nav-link" href="questionnaire.php">
                                 Questionnaire
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="calculate.html">
+                            <a class="nav-link" href="calculate.php">
                                 Calculator
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="funpage.html">
+                            <a class="nav-link" href="funpage.php">
                                 Book Game
                             </a>
                         </li>
@@ -101,12 +144,12 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="manage-books.html">
+                                    <a class="dropdown-item" href="manage-books.php">
                                         Manage Books
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="borrow-return.html">
+                                    <a class="dropdown-item" href="borrow-return.php">
                                         Borrow and Return
                                     </a>
                                 </li>
@@ -116,7 +159,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="login.html">
+                                    <a class="dropdown-item" href="login.php">
                                         Login
                                     </a>
                                 </li>
@@ -126,7 +169,7 @@
                                     </a>
                                 </li>
                                 <li>
-                                    <a aria-current="page" class="dropdown-item active" href="contact.html">
+                                    <a aria-current="page" class="dropdown-item active" href="contact.php">
                                         Contact Us
                                     </a>
                                 </li>
@@ -145,12 +188,11 @@
                     <p>
                         Use the form below to prepare a message for the project team.
                     </p>
+                    <?php showErrors($errors); ?>
                     <form
-                        action="mailto:s152534@student.squ.edu.om"
                         class="was-validated border rounded bg-white p-3 mb-3"
-                        enctype="text/plain"
+                        action="contact.php"
                         method="post"
-                        onsubmit="return checkContact()"
                     >
                         <fieldset class="row g-3 mb-3">
                             <legend class="h5">
@@ -169,6 +211,10 @@
                                     pattern=".*\S.*"
                                     required="required"
                                     type="text"
+                                    value="<?php
+                                        echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                            ? field($_POST, 'sender_name') : '');
+                                    ?>"
                                 />
                                 <div class="invalid-feedback" id="sender_name-error">
                                     Please check this field.
@@ -185,6 +231,10 @@
                                     name="sender_email"
                                     required="required"
                                     type="email"
+                                    value="<?php
+                                        echo text($_SERVER['REQUEST_METHOD'] == 'POST'
+                                            ? field($_POST, 'sender_email') : '');
+                                    ?>"
                                 />
                                 <div class="invalid-feedback" id="sender_email-error">
                                     Please check this field.
@@ -200,13 +250,19 @@
                                     id="topic"
                                     name="topic"
                                 >
-                                    <option value="books">
+                                    <option value="books"
+                                            <?php if (field($_POST, "topic") == "books")
+                                                echo 'selected="selected"'; ?>>
                                         Books
                                     </option>
-                                    <option value="membership">
+                                    <option value="membership"
+                                            <?php if (field($_POST, "topic") == "membership")
+                                                echo 'selected="selected"'; ?>>
                                         Membership
                                     </option>
-                                    <option value="feedback">
+                                    <option value="feedback"
+                                            <?php if (field($_POST, "topic") == "feedback")
+                                                echo 'selected="selected"'; ?>>
                                         Feedback
                                     </option>
                                 </select>
@@ -226,20 +282,20 @@
                                     name="message"
                                     required="required"
                                     rows="4"
-                                ></textarea>
+                                ><?php echo text(field($_POST, "message")); ?></textarea>
                                 <div class="invalid-feedback" id="message-error">
                                     Please check this field.
                                 </div>
                             </div>
                         </fieldset>
                         <p>
-                            <input class="btn btn-danger" type="submit" value="Open Email Message"/>
+                            <input class="btn btn-danger" type="submit" value="Send Message"/>
                             <input class="btn btn-outline-secondary" type="reset" value="Reset"/>
                         </p>
                     </form>
+                    <?php showDetails($details); ?>
                     <p>
-                        * Required field. If no email application opens, copy your message into your usual
-                        email service.
+                        * Required field. Submitted messages are saved in the database.
                     </p>
                     <p>
                         Email link:
@@ -267,8 +323,6 @@
             </div>
         </footer>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js">
-        </script>
-        <script src="js/forms.js">
         </script>
     </body>
 </html>
